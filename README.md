@@ -10,7 +10,7 @@ Podrobná dokumentace karet a matematiky: [docs/DOBBLE.md](docs/DOBBLE.md)
 3. Aplikace se otevře v prohlížeči na http://127.0.0.1:8765. Běží jen lokálně, obrázky nikam neodchází (ukládají se do `data/`).
 
 ## Použití
-1. Přetáhněte obrázky (PNG s průhledností vypadá nejlépe; neprůhledné se ořežou do kruhu), **nebo vložte emoji** a každé se samo vykreslí a uloží (barevný systémový font, na Windows Segoe UI Emoji). K dispozici jsou i hotové sady po 57 emoji (Zvířátka, Jídlo, Mix). Emoji jsou grafika výrobce fontu, určená pro osobní použití.
+1. Přetáhněte obrázky (PNG s průhledností vypadá nejlépe; neprůhledné se ořežou do kruhu), **nebo vložte emoji** a každé se samo vykreslí a uloží (barevný systémový font, na Windows Segoe UI Emoji). K dispozici jsou i hotové sady po 57 emoji (Zvířátka, Jídlo, Mix). Emoji jsou grafika výrobce fontu, určená pro osobní použití. Dále jsou k dispozici **zástupné dlaždice postav** (barevný kruh + emoji + jméno; Harry Potter, KPop Demon Hunters, Frozen, Miraculous, Wednesday = 31 postav = balíček 31 karet po 6). Nejsou to oficiální obrázky, slouží k náhledu rozložení.
 2. Zadejte **kolik různých obrázků** má balíček mít (nebo nechte všechny nahrané). Aplikace nabídne možnosti (karet / symbolů na kartě) a doporučí tu s nejvíc kartami. Při 57 obrázcích je to originální Dobble (57 karet po 8, lze zkrátit na 55).
 3. Nastavte průměr karty (výchozí 90 mm; originál se uvádí 83–90 mm), velikosti symbolů, natočení, seed.
 4. Náhled a stažení **PDF** nebo **Word (.docx)** (A4 nebo Letter, kulaté karty s řeznou čárou). Tiskněte na 100 %.

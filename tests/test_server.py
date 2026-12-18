@@ -131,3 +131,13 @@ def test_emoji_import_and_deck(client):
     j = client.post("/api/deck", json={"order": 7, "settings": {"seed": 1}, "limit": 2}).json
     assert j["cards_total"] == 57 and j["distinct_images"] == 57
     assert client.post("/api/emoji", json={"text": "abc"}).status_code == 400
+
+
+def test_character_tiles_make_31_card_deck(client):
+    r = client.post("/api/tiles", json={}).json
+    assert r["saved"] == 31
+    assert client.post("/api/tiles", json={"themes": ["Frozen"]}).json["saved"] == 0
+    c = client.get("/api/candidates?images=31").json["candidates"]
+    best = [x for x in c if x["recommended"]][0]
+    assert (best["order"], best["cards"], best["symbols_per_card"], best["images_used"]) == (5, 31, 6, 31)
+    assert client.post("/api/pdf", json={"order": 5, "images": 31, "settings": {}}).data[:4] == b"%PDF"

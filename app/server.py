@@ -12,7 +12,10 @@ from werkzeug.utils import secure_filename
 
 from dobble.docx_export import render_docx
 from dobble.emoji import codepoints, save_emoji, split_emoji
+from dobble.characters import THEMES, all_items
+from dobble.images import save_symbol
 from dobble.presets import PRESETS
+from dobble.tiles import render_tile, slug
 from dobble.engine import SUPPORTED_ORDERS, candidates, full_size, make_deck, plan_options, verify
 from dobble.images import prepare_symbol, symbol_ratio
 from dobble.layout import Settings, layout_deck, placements_to_json, with_draw_sizes
@@ -147,6 +150,35 @@ def api_emoji():
             next_id += 1
             saved += 1
     return jsonify({"saved": saved, "skipped": skipped, "failed": failed})
+
+
+@app.get("/api/tiles/themes")
+def api_tile_themes():
+    return jsonify({t: [lbl for lbl, _ in items] for t, (_, items) in THEMES.items()})
+
+
+@app.post("/api/tiles")
+def api_tiles():
+    """Přidá zástupné dlaždice postav vybraných témat (nebo všech) do knihovny."""
+    names = (request.get_json(force=True) or {}).get("themes") or None
+    items = list(all_items(names))
+    if not items:
+        return jsonify({"error": "Neznámé téma"}), 400
+    saved, skipped = 0, 0
+    with _lock:
+        have = {i["name"] for i in _images()}
+        next_id = max((i["id"] for i in _images()), default=0) + 1
+        for theme, color, label, emoji in items:
+            name = f"tile-{slug(theme)}-{slug(label)}.png"
+            if name in have:
+                skipped += 1
+                continue
+            dst = ORIG / f"{next_id:04d}_{name}"
+            save_symbol(render_tile(label, emoji, color), dst)
+            prepare_symbol(dst, CACHE / f"{next_id}.png")
+            next_id += 1
+            saved += 1
+    return jsonify({"saved": saved, "skipped": skipped})
 
 
 @app.delete("/api/images/<int:img_id>")

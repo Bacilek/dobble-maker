@@ -74,6 +74,9 @@
       <div class="muted" style="font-size:13px">Vložte emoji (Win + . ) a každé se samo vykreslí, ořízne a uloží. Nebo zvolte hotovou sadu po 57 kusech.</div>
       <textarea id="emojitext" rows="2" style="width:100%;margin-top:6px;padding:6px;border:1px solid #c9c4b6;border-radius:6px;font-size:20px" placeholder="🐶🐱🍎🚀…"></textarea>
       <div class="row"><button class="btn" id="emojiadd">Přidat emoji</button><span id="presets"></span></div>
+      <h2 style="margin-top:14px">…nebo zástupné dlaždice postav</h2>
+      <div class="muted" style="font-size:13px">Barevný kruh + emoji + jméno (náhled rozložení, ne oficiální obrázky). Později je nahradíte vlastními obrázky.</div>
+      <div class="row"><span id="themes"></span></div>
     </section>
     <section>
       <h2>3. Nastavení karty</h2>
@@ -224,6 +227,19 @@ $('emojiadd').onclick = () => { addEmoji($('emojitext').value); $('emojitext').v
 api('/api/emoji/presets').then(r => r.json()).then(p => {
   $('presets').innerHTML = Object.keys(p).map(k => `<button class="btn ghost" data-k="${k}">${k}</button>`).join(' ');
   $('presets').onclick = e => { const k = e.target.dataset.k; if (k) addEmoji(p[k]); };
+});
+async function addTiles(themes) {
+  $('status').textContent = 'Vytvářím dlaždice…';
+  try {
+    const r = await (await post('/api/tiles', {themes})).json();
+    $('status').textContent = `Přidáno ${r.saved}` + (r.skipped ? `, už v knihovně ${r.skipped}` : '');
+  } catch(e) { $('status').textContent = e.message; }
+  $('m').value = ''; refresh();
+}
+api('/api/tiles/themes').then(r => r.json()).then(t => {
+  $('themes').innerHTML = '<button class="btn" data-t="*">Všechny postavy (' + Object.values(t).reduce((a, b) => a + b.length, 0) + ')</button> ' +
+    Object.keys(t).map(k => `<button class="btn ghost" data-t="${k}" title="${t[k].join(', ')}">${k} (${t[k].length})</button>`).join(' ');
+  $('themes').onclick = e => { const k = e.target.dataset.t; if (k) addTiles(k === '*' ? null : [k]); };
 });
 $('c55').onclick = () => { $('cards').value = 55; };
 $('m').onchange = () => { $('cards').value = ''; loadPlan(); };

@@ -58,8 +58,8 @@ def layout_card(symbols: list[int], card_index: int, s: Settings) -> list[Placem
     R = s.card_diameter_mm / 2 - s.margin_mm
     scales = [rng.uniform(s.min_scale, s.max_scale) for _ in range(k)]
     order = sorted(range(k), key=lambda i: -scales[i])  # největší první
-    # odhad základní velikosti: plocha ~ 68 % kruhu
-    area = 0.68 * math.pi * R * R
+    # odhad základní velikosti: plocha ~ 80 % kruhu
+    area = 0.80 * math.pi * R * R
     base = math.sqrt(area / (math.pi / 4 * sum(sc * sc for sc in scales)))
     placed = None
     for attempt in range(400):
