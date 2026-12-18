@@ -81,6 +81,7 @@ class GF:
 class Deck:
     order: int
     cards: list[list[int]]  # každá karta = seřazený seznam indexů symbolů
+    removed: tuple[int, ...] = ()  # odebrané symboly plné roviny (číslování plné roviny)
 
     @property
     def symbols_per_card(self) -> int:
@@ -159,3 +160,127 @@ def plan_options(n_images: int) -> list[dict]:
 def best_order(n_images: int) -> int | None:
     ok = [o["order"] for o in plan_options(n_images) if o["available"]]
     return max(ok) if ok else None
+
+
+# ---------------------------------------------------------------------------
+# Libovolný počet různých obrázků: odebírání symbolů (bodů) z plné roviny
+# ---------------------------------------------------------------------------
+# Odebrání symbolu P musí odebrat i všechny karty, které P obsahují. Kdybychom
+# jen vymazali P z karet, dvojice karet, jejichž jediný společný symbol byl P,
+# by neměla žádný společný symbol. Zbylé karty (přímky mimo P) se i nadále
+# protínají v právě jednom ze zbylých bodů.
+
+def _remap(cards: list[list[int]]) -> list[list[int]]:
+    used = sorted({s for c in cards for s in c})
+    m = {s: i for i, s in enumerate(used)}
+    return [sorted(m[s] for s in c) for c in cards]
+
+
+def trim_deck(order: int, n_symbols: int, tries: int = 40) -> Deck:
+    """Plná rovina řádu `order` zmenšená na právě `n_symbols` různých symbolů.
+
+    Hledá odebrání s co nejmenší ztrátou karet (hladově + náhodné pořadí remíz).
+    Může vyjít méně symbolů než požadováno (odebrání jednoho bodu vyřadí další);
+    volající si to ověří přes `deck.symbols_used`.
+    """
+    import random
+    from collections import Counter
+
+    full = build_deck(order)
+    if n_symbols >= len(full.cards):
+        return full
+    best = None
+    for t in range(tries):
+        rng = random.Random(t)
+        cards = full.cards
+        while len({s for c in cards for s in c}) > n_symbols:
+            cnt = Counter(s for c in cards for s in c)
+            low = min(cnt.values())
+            cands = [s for s, v in cnt.items() if v == low]
+            p = rng.choice(cands) if t else min(cands)
+            cards = [c for c in cards if p not in c]
+            if not cards:
+                break
+        if not cards:
+            continue
+        key = (len({s for c in cards for s in c}) == n_symbols, len(cards))
+        if best is None or key > best[0]:
+            best = (key, cards)
+    if best is None:
+        raise ValueError("Balíček se nepodařilo zmenšit")
+    kept = {s for c in best[1] for s in c}
+    removed = tuple(sorted(set(range(len(full.cards))) - kept))
+    return Deck(order, _remap(best[1]), removed)
+
+
+def make_deck(order: int, n_images: int | None = None, n_cards: int | None = None) -> Deck:
+    """Balíček řádu `order` pro `n_images` různých obrázků (plný, pokud n_images ≥ n²+n+1)."""
+    total = full_size(order)
+    deck = build_deck(order) if n_images is None or n_images >= total else trim_deck(order, n_images)
+    if n_cards is not None:
+        if not 1 <= n_cards <= len(deck.cards):
+            raise ValueError(f"Počet karet musí být 1–{len(deck.cards)}")
+        deck = Deck(deck.order, _remap(deck.cards[:n_cards]), deck.removed)
+    return deck
+
+
+def candidates(n_images: int) -> list[dict]:
+    """Možnosti balíčku pro přesně `n_images` různých obrázků."""
+    out = []
+    below = None
+    for q in SUPPORTED_ORDERS:
+        total = full_size(q)
+        if total <= n_images:
+            below = q
+            continue
+        if len(out) < 3:
+            d = trim_deck(q, n_images)
+            if d.symbols_used == n_images and len(d.cards) >= 2:
+                out.append(_cand(d, total, n_images, full=False))
+    if below:
+        d = build_deck(below)
+        out.append(_cand(d, full_size(below), n_images, full=True))
+    out.sort(key=lambda c: c["order"])
+    if out:
+        best = max(out, key=lambda c: (c["cards"], c["symbols_per_card"]))
+        best["recommended"] = True
+    return out
+
+
+def _cand(d: Deck, total: int, m: int, full: bool) -> dict:
+    return {
+        "order": d.order,
+        "symbols_per_card": d.symbols_per_card,
+        "cards": len(d.cards),
+        "images_used": d.symbols_used,
+        "full": full,
+        "spare_images": m - d.symbols_used,
+        "removed_symbols": total - d.symbols_used,
+        "recommended": False,
+    }
+
+
+def report(deck: Deck) -> dict:
+    """Nezávislé ověření balíčku (počty, páry) pro zobrazení uživateli."""
+    from collections import Counter
+    cards = [set(c) for c in deck.cards]
+    pairs = len(cards) * (len(cards) - 1) // 2
+    bad = sum(1 for a, b in combinations(cards, 2) if len(a & b) != 1)
+    freq = Counter(s for c in cards for s in c)
+    hist = Counter(freq.values())
+    return {
+        "cards": len(cards),
+        "symbols_per_card": sorted({len(c) for c in cards}),
+        "distinct_images": len(freq),
+        "pairs_checked": pairs,
+        "pairs_not_exactly_one": bad,
+        "appearances_histogram": {str(k): v for k, v in sorted(hist.items())},
+        "appearances_min": min(freq.values()),
+        "appearances_max": max(freq.values()),
+        "duplicate_cards": len(cards) - len({frozenset(c) for c in cards}),
+    }
+
+
+def expected_cards_after_removal(order: int, removed_original_points: set[int]) -> int:
+    """Nezávislý výpočet: počet přímek plné roviny, které neprochází žádným odebraným bodem."""
+    return sum(1 for c in build_deck(order).cards if not (set(c) & removed_original_points))

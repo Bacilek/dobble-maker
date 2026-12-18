@@ -8,7 +8,7 @@ from dataclasses import dataclass, asdict
 
 @dataclass
 class Settings:
-    card_diameter_mm: float = 83.0
+    card_diameter_mm: float = 90.0
     margin_mm: float = 3.0          # odstup symbolů od okraje karty
     gap_mm: float = 1.0             # minimální mezera mezi symboly
     min_scale: float = 0.55         # nejmenší symbol vůči největšímu
@@ -24,6 +24,7 @@ class Placement:
     y: float
     size: float   # průměr opsané kružnice symbolu, mm
     rot: float    # stupně
+    draw: float = 0.0  # strana kresleného čtverce obrázku, mm (0 = rovno `size`)
 
 
 def _try_place(sizes, R, gap, rng, tries=250):
@@ -98,3 +99,9 @@ def check(pl: list[Placement], s: Settings) -> list[str]:
             if math.hypot(a.x - b.x, a.y - b.y) < (a.size + b.size) / 2 - 1e-6:
                 errs.append("překryv symbolů")
     return errs
+
+
+def with_draw_sizes(layouts, ratio_of_symbol):
+    """Doplní `draw` = průměr / poměr obsahu, aby obrázek po natočení nepřesáhl svou kružnici."""
+    import dataclasses
+    return [[dataclasses.replace(p, draw=p.size / ratio_of_symbol(p.symbol)) for p in pl] for pl in layouts]

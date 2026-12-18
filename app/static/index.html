@@ -4,17 +4,23 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Dobble Maker</title>
+<link rel="icon" href="/static/icon.ico">
 <style>
-  :root { --bg:#f5f3ee; --card:#fff; --ink:#1d2433; --mute:#6b7385; --acc:#d6402f; --acc2:#2b6cb0; --line:#e3dfd5; }
+  :root { --bg:#f5f3ee; --card:#fff; --ink:#1d2433; --mute:#6b7385; --acc:#d6402f; --acc2:#2b6cb0; --line:#e3dfd5; --ok:#1c7c3a; }
   * { box-sizing: border-box; }
   body { margin:0; font:15px/1.45 system-ui,Segoe UI,sans-serif; background:var(--bg); color:var(--ink); }
-  header { padding:14px 24px; background:var(--ink); color:#fff; display:flex; align-items:baseline; gap:14px; }
-  header h1 { margin:0; font-size:20px; }
-  header span { color:#aab; font-size:13px; }
+  header { padding:12px 24px 0; background:var(--ink); color:#fff; }
+  header h1 { margin:0; font-size:20px; display:inline; }
+  header span { color:#aab; font-size:13px; margin-left:12px; }
+  nav { margin-top:10px; display:flex; gap:4px; }
+  nav button { background:#323b52; color:#cdd; border:0; padding:9px 18px; border-radius:8px 8px 0 0; font-size:15px; cursor:pointer; }
+  nav button.on { background:var(--bg); color:var(--ink); font-weight:600; }
   main { display:grid; grid-template-columns: 380px 1fr; gap:20px; padding:20px 24px; max-width:1500px; margin:auto; }
+  #tab-samples { padding:20px 24px; max-width:1500px; margin:auto; }
   @media (max-width:1000px){ main{ grid-template-columns:1fr; } }
-  section { background:var(--card); border:1px solid var(--line); border-radius:10px; padding:16px; margin-bottom:16px; }
+  section, .sample { background:var(--card); border:1px solid var(--line); border-radius:10px; padding:16px; margin-bottom:16px; }
   h2 { margin:0 0 10px; font-size:16px; }
+  h3 { margin:0 0 6px; font-size:16px; }
   #drop { border:2px dashed #b9b3a3; border-radius:10px; padding:26px 10px; text-align:center; color:var(--mute); cursor:pointer; }
   #drop.over { border-color:var(--acc); background:#fff4f2; color:var(--acc); }
   #thumbs { display:grid; grid-template-columns:repeat(auto-fill,64px); gap:6px; margin-top:12px; max-height:340px; overflow:auto; }
@@ -27,25 +33,35 @@
   input[type=number] { width:90px; padding:5px 7px; border:1px solid #c9c4b6; border-radius:6px; }
   select { padding:5px 7px; border:1px solid #c9c4b6; border-radius:6px; }
   button.btn { background:var(--acc2); color:#fff; border:0; border-radius:8px; padding:9px 16px; font-size:15px; cursor:pointer; }
-  button.btn.big { background:var(--acc); font-size:17px; padding:12px 22px; }
+  button.btn.big { background:var(--acc); font-size:16px; padding:11px 20px; }
   button.btn.ghost { background:#e9e5da; color:var(--ink); }
   button:disabled { opacity:.45; cursor:not-allowed; }
   table { border-collapse:collapse; width:100%; }
   th,td { text-align:left; padding:6px 8px; border-bottom:1px solid var(--line); }
-  tr.off { color:#aaa; }
   tr.sel { background:#fff4f2; }
   td small { color:var(--mute); }
-  #info { background:#eef5ff; border:1px solid #cfe0f7; border-radius:8px; padding:10px 12px; margin-top:10px; }
+  .badge { background:#e6f4ea; color:var(--ok); border-radius:10px; padding:1px 8px; font-size:12px; }
+  #info, .verdict { background:#eef5ff; border:1px solid #cfe0f7; border-radius:8px; padding:10px 12px; margin-top:10px; }
+  .verdict.ok { background:#eaf6ee; border-color:#bfe2c9; }
   #err { color:#b00020; margin-top:8px; }
-  #cards { display:grid; grid-template-columns:repeat(auto-fill,minmax(190px,1fr)); gap:14px; margin-top:10px; }
+  .cards { display:grid; grid-template-columns:repeat(auto-fill,minmax(170px,1fr)); gap:12px; margin-top:10px; }
   .card { position:relative; width:100%; aspect-ratio:1; border-radius:50%; background:#fff; border:1px solid #bbb; box-shadow:0 1px 4px #0002; overflow:hidden; }
   .card img { position:absolute; transform-origin:center; }
+  .card.pick { outline:3px solid var(--acc); }
+  .card .no { position:absolute; left:50%; top:1px; transform:translateX(-50%); font-size:11px; color:#999; z-index:2; }
+  .card img.hit { filter: drop-shadow(0 0 3px #f00) drop-shadow(0 0 3px #f00); z-index:3; }
   .muted { color:var(--mute); }
+  .grid2 { display:grid; grid-template-columns:repeat(auto-fit,minmax(230px,1fr)); gap:8px 20px; margin:8px 0; }
+  .grid2 div b { display:block; font-size:20px; }
+  ul.notes { margin:6px 0 0 18px; padding:0; color:#394; }
+  .hidden { display:none !important; }
 </style>
 </head>
 <body>
-<header><h1>Dobble Maker</h1><span>vlastní karty, každé dvě mají právě jeden společný obrázek</span></header>
-<main>
+<header><h1>Dobble Maker</h1><span>vlastní karty, každé dvě mají právě jeden společný obrázek</span>
+  <nav><button id="nav-mine" class="on">Moje karty</button><button id="nav-samples">Testovací sady</button></nav></header>
+
+<main id="tab-mine">
   <div>
     <section>
       <h2>1. Obrázky</h2>
@@ -57,7 +73,8 @@
     </section>
     <section>
       <h2>3. Nastavení karty</h2>
-      <div class="row"><label>Průměr karty (mm)</label><input type="number" id="diameter" value="83" min="30" max="200" step="1"></div>
+      <div class="row"><label>Průměr karty (mm)</label><input type="number" id="diameter" value="90" min="30" max="200" step="1"></div>
+      <div class="muted" style="font-size:12px;margin-bottom:6px">Zdroje uvádějí originál 83–90 mm (neoficiálně). Výchozích 90 mm odpovídá popisu „přibližně 9 cm“.</div>
       <div class="row"><label>Okraj karty (mm)</label><input type="number" id="margin" value="3" min="0" max="20" step="0.5"></div>
       <div class="row"><label>Mezera symbolů (mm)</label><input type="number" id="gap" value="1" min="0" max="10" step="0.5"></div>
       <div class="row"><label>Nejmenší symbol (×)</label><input type="number" id="min_scale" value="0.55" min="0.1" max="1" step="0.05"></div>
@@ -70,63 +87,97 @@
   </div>
   <div>
     <section>
-      <h2>2. Velikost balíčku <span class="muted" style="font-weight:normal">– kolik různých obrázků bude existovat</span></h2>
+      <h2>2. Kolik různých obrázků bude existovat?</h2>
+      <div class="row"><label>Počet různých obrázků</label><input type="number" id="m" min="7" max="400" step="1">
+        <span class="muted" id="mhint"></span></div>
       <table id="plan"></table>
       <div class="row" style="margin-top:10px"><label>Počet karet (volitelně zkrátit)</label>
         <input type="number" id="cards" min="1" placeholder="vše">
         <button class="btn ghost" id="c55" hidden>55 jako originál</button></div>
-      <div id="info" hidden></div>
+      <div id="info" class="hidden"></div>
       <div id="err"></div>
     </section>
     <section>
-      <h2>4. Náhled a PDF</h2>
+      <h2>4. Náhled a tisk</h2>
       <div class="row">
         <button class="btn" id="preview">Ukázat náhled</button>
-        <button class="btn big" id="pdf">Stáhnout PDF k tisku</button>
+        <button class="btn big" id="pdf">Stáhnout PDF</button>
+        <button class="btn big" id="docx" style="background:var(--acc2)">Stáhnout Word (.docx)</button>
         <span id="status" class="muted"></span>
       </div>
-      <div id="cards"></div>
+      <div class="muted" style="font-size:13px;margin-top:6px">Tiskněte na <b>100 % / „Skutečná velikost“</b>, ne „Přizpůsobit stránce“, jinak se změní průměr karty.</div>
+      <div id="cards" class="cards"></div>
     </section>
   </div>
 </main>
+
+<div id="tab-samples" class="hidden">
+  <p class="muted">Syntetické očíslované symboly (bez nahrávání). Slouží k ověření výpočtu: počet karet, počet symbolů na kartě a právě 1 společný symbol u každé dvojice.
+     Klikněte na dvě karty a červeně se zvýrazní jejich jediný společný symbol.</p>
+  <div id="samples">Načítám…</div>
+</div>
+
 <script>
 const $ = id => document.getElementById(id);
-let state = { images: [], plan: [], order: null };
+const state = { count: 0, order: null, cands: [] };
 
 async function api(url, opt) {
   const r = await fetch(url, opt);
   if (!r.ok) { let m = r.statusText; try { m = (await r.json()).error || m; } catch(e){} throw new Error(m); }
   return r;
 }
+const post = (url, obj) => api(url, {method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify(obj)});
 
+/* ---------- záložky ---------- */
+$('nav-mine').onclick = () => tab('mine'); $('nav-samples').onclick = () => tab('samples');
+function tab(t) {
+  $('tab-mine').classList.toggle('hidden', t !== 'mine'); $('tab-samples').classList.toggle('hidden', t !== 'samples');
+  $('nav-mine').classList.toggle('on', t === 'mine'); $('nav-samples').classList.toggle('on', t === 'samples');
+  if (t === 'samples' && !$('samples').dataset.loaded) loadSamples();
+}
+
+/* ---------- knihovna ---------- */
 async function refresh() {
   const d = await (await api('/api/images')).json();
-  state.images = d.images; state.plan = d.plan;
-  if (!state.plan.find(p => p.order === state.order && p.available)) state.order = d.best_order;
+  state.count = d.count;
   $('count').textContent = 'Nahráno: ' + d.count;
   $('thumbs').innerHTML = d.images.map(i =>
     `<div class="th" title="${i.name}"><img src="/img/${i.id}.png" loading="lazy"><button data-id="${i.id}">×</button></div>`).join('');
-  renderPlan();
+  if (!$('m').value || +$('m').value > d.count) $('m').value = d.count >= 7 ? d.count : '';
+  $('m').max = d.count || 400;
+  $('mhint').textContent = d.count ? `(nahráno ${d.count}, max. tolik)` : 'nejdřív nahrajte obrázky';
+  loadPlan();
+}
+
+async function loadPlan() {
+  const m = +$('m').value;
+  $('plan').innerHTML = '';
+  if (!m || m < 7) { state.order = null; $('info').classList.add('hidden'); return; }
+  try {
+    const d = await (await api('/api/candidates?images=' + Math.min(m, 400))).json();
+    state.cands = d.candidates;
+    if (!state.cands.find(c => c.order === state.order)) {
+      const rec = state.cands.find(c => c.recommended); state.order = rec ? rec.order : null;
+    }
+    renderPlan();
+  } catch(e) { $('err').textContent = e.message; }
 }
 
 function renderPlan() {
-  const rows = state.plan.map(p => {
-    const sel = p.order === state.order;
-    return `<tr class="${p.available ? '' : 'off'} ${sel ? 'sel' : ''}">
-      <td><input type="radio" name="o" value="${p.order}" ${p.available ? '' : 'disabled'} ${sel ? 'checked' : ''}></td>
-      <td><b>${p.images_needed}</b> různých obrázků</td>
-      <td>${p.symbols_per_card} na kartě</td>
-      <td>${p.cards} karet</td>
-      <td><small>řád ${p.order}${p.order === 7 ? ' · originální Dobble' : ''}${p.available ? '' : ' · chybí ' + p.missing}</small></td></tr>`;
-  }).join('');
-  $('plan').innerHTML = '<tr><th></th><th>Obrázků</th><th>Symbolů</th><th>Karet</th><th></th></tr>' + rows;
-  document.querySelectorAll('input[name=o]').forEach(r => r.onchange = () => {
-    state.order = +r.value; $('cards').value = ''; renderPlan(); });
-  const p = state.plan.find(p => p.order === state.order);
-  $('cards').max = p ? p.cards : '';
-  $('c55').hidden = !(p && p.order === 7);
-  if (!p) { $('info').hidden = true; $('err').textContent = state.images.length ? 'Pro nahraný počet obrázků zatím není žádný balíček – nahrajte alespoň 7.' : ''; }
-  else { $('err').textContent = ''; }
+  const m = +$('m').value;
+  $('plan').innerHTML = '<tr><th></th><th>Karet</th><th>Symbolů na kartě</th><th>Využito obrázků</th><th></th></tr>' +
+    state.cands.map(c => {
+      const note = [c.recommended ? '<span class="badge">nejvíc karet</span>' : '',
+        c.order === 7 && c.full ? 'originální Dobble' : '',
+        c.full ? '' : `odebráno ${c.removed_symbols} ze ${c.images_used + c.removed_symbols} symbolů roviny`,
+        c.spare_images ? `<b>${c.spare_images}× obrázek nevyužit</b>` : ''].filter(Boolean).join(' · ');
+      return `<tr class="${c.order === state.order ? 'sel' : ''}"><td><input type="radio" name="o" value="${c.order}" ${c.order === state.order ? 'checked' : ''}></td>
+        <td><b>${c.cards}</b></td><td>${c.symbols_per_card}</td><td>${c.images_used} z ${m}</td><td><small>řád ${c.order} · ${note}</small></td></tr>`;
+    }).join('');
+  document.querySelectorAll('input[name=o]').forEach(r => r.onchange = () => { state.order = +r.value; $('cards').value = ''; renderPlan(); });
+  const c = state.cands.find(c => c.order === state.order);
+  $('cards').max = c ? c.cards : '';
+  $('c55').hidden = !(c && c.order === 7 && c.cards >= 55);
 }
 
 function settings() {
@@ -134,61 +185,133 @@ function settings() {
     min_scale:+$('min_scale').value, max_scale:+$('max_scale').value,
     rotate:$('rotate').checked, seed:+$('seed').value };
 }
-function body(extra={}) {
-  return JSON.stringify({ order: state.order, cards: +$('cards').value || null,
-    settings: settings(), page: $('page').value, cut_line: $('cut').checked, ...extra });
+function reqBody(extra={}) {
+  const c = state.cands.find(c => c.order === state.order);
+  return { order: state.order, images: c ? c.images_used : null, cards: +$('cards').value || null,
+    settings: settings(), page: $('page').value, cut_line: $('cut').checked, ...extra };
 }
 
 async function upload(files) {
-  const fd = new FormData();
-  for (const f of files) fd.append('files', f);
+  const fd = new FormData(); for (const f of files) fd.append('files', f);
   $('status').textContent = 'Nahrávám…';
   try {
     const r = await (await api('/api/images', { method:'POST', body: fd })).json();
     $('status').textContent = `Nahráno ${r.saved}` + (r.rejected.length ? `, odmítnuto ${r.rejected.length}` : '');
   } catch(e) { $('status').textContent = e.message; }
-  refresh();
+  $('m').value = ''; refresh();
 }
-
 $('drop').onclick = () => $('file').click();
 $('file').onchange = e => { upload(e.target.files); e.target.value = ''; };
 ['dragenter','dragover'].forEach(ev => $('drop').addEventListener(ev, e => { e.preventDefault(); $('drop').classList.add('over'); }));
 ['dragleave','drop'].forEach(ev => $('drop').addEventListener(ev, e => { e.preventDefault(); $('drop').classList.remove('over'); }));
 $('drop').addEventListener('drop', e => upload(e.dataTransfer.files));
-$('thumbs').onclick = async e => { const id = e.target.dataset.id; if (id) { await api('/api/images/' + id, {method:'DELETE'}); refresh(); } };
-$('clear').onclick = async () => { if (confirm('Smazat všechny nahrané obrázky?')) { await api('/api/images', {method:'DELETE'}); refresh(); } };
+$('thumbs').onclick = async e => { const id = e.target.dataset.id; if (id) { await api('/api/images/' + id, {method:'DELETE'}); $('m').value=''; refresh(); } };
+$('clear').onclick = async () => { if (confirm('Smazat všechny nahrané obrázky?')) { await api('/api/images', {method:'DELETE'}); $('m').value=''; refresh(); } };
 $('reseed').onclick = () => { $('seed').value = Math.floor(Math.random()*1e6); };
 $('c55').onclick = () => { $('cards').value = 55; };
+$('m').onchange = () => { $('cards').value = ''; loadPlan(); };
+
+/* ---------- kreslení karet ---------- */
+function cardHTML(c, D, extraCls='') {
+  return `<div class="card ${extraCls}" data-i="${c.index}"><span class="no">${c.index + 1}</span>` + c.symbols.map(s => {
+    const side = s.draw || s.size;
+    const w = side / D * 100, l = 50 + (s.x - side/2) / D * 100, t = 50 + (s.y - side/2) / D * 100;
+    return `<img data-sym="${s.symbol}" src="${s.image}" style="width:${w}%;left:${l}%;top:${t}%;transform:rotate(${s.rot}deg)">`;
+  }).join('') + `</div>`;
+}
 
 $('preview').onclick = async () => {
   $('err').textContent = ''; $('status').textContent = 'Počítám…';
   try {
-    const d = await (await api('/api/deck', {method:'POST', headers:{'Content-Type':'application/json'}, body: body({limit: 12})})).json();
-    $('info').hidden = false;
+    const d = await (await post('/api/deck', reqBody({limit: 12}))).json();
+    $('info').classList.remove('hidden');
     $('info').innerHTML = `<b>${d.cards_total} karet</b>, ${d.symbols_per_card} symbolů na kartě, <b>${d.distinct_images} různých obrázků</b>` +
       (d.pages ? `, ${d.pages} stran (${d.grid[0]}×${d.grid[1]} karet na straně)` : '') + '.';
-    const D = settings().diameter;
-    $('cards').innerHTML = d.cards.map(c => `<div class="card">` + c.symbols.map(s => {
-      const w = s.size / D * 100, l = 50 + (s.x - s.size/2) / D * 100, t = 50 + (s.y - s.size/2) / D * 100;
-      return `<img src="/img/${s.image}.png" style="width:${w}%;left:${l}%;top:${t}%;transform:rotate(${s.rot}deg)">`;
-    }).join('') + `</div>`).join('');
+    $('cards').innerHTML = d.cards.map(c => cardHTML(c, settings().diameter)).join('');
     $('status').textContent = 'Náhled prvních ' + d.cards.length + ' karet';
   } catch(e) { $('err').textContent = e.message; $('status').textContent = ''; }
 };
 
-$('pdf').onclick = async () => {
-  $('err').textContent = ''; $('status').textContent = 'Generuji PDF…'; $('pdf').disabled = true;
+async function download(kind, name) {
+  $('err').textContent = ''; $('status').textContent = 'Generuji…'; $('pdf').disabled = $('docx').disabled = true;
   try {
-    const r = await api('/api/pdf', {method:'POST', headers:{'Content-Type':'application/json'}, body: body()});
-    const blob = await r.blob();
-    const a = document.createElement('a'); a.href = URL.createObjectURL(blob);
-    a.download = 'dobble_karty.pdf'; a.click();
-    $('status').textContent = 'Hotovo – PDF staženo.';
+    const r = await post('/api/' + kind, reqBody());
+    const a = document.createElement('a'); a.href = URL.createObjectURL(await r.blob()); a.download = name; a.click();
+    $('status').textContent = 'Hotovo – soubor stažen.';
   } catch(e) { $('err').textContent = e.message; $('status').textContent = ''; }
-  $('pdf').disabled = false;
-};
+  $('pdf').disabled = $('docx').disabled = false;
+}
+$('pdf').onclick = () => download('pdf', 'dobble_karty.pdf');
+$('docx').onclick = () => download('docx', 'dobble_karty.docx');
+
+/* ---------- testovací sady ---------- */
+async function loadSamples() {
+  const box = $('samples'); box.dataset.loaded = 1;
+  const d = await (await api('/api/samples')).json();
+  box.innerHTML = '';
+  for (const s of d.samples) {
+    const el = document.createElement('div'); el.className = 'sample';
+    const hist = Object.entries(s.appearances_histogram).map(([k, v]) => `${v}× symbol je na ${k} kartách`).join(', ');
+    const ok = s.pairs_not_exactly_one === 0 && s.cards_match_expected && s.duplicate_cards === 0;
+    el.innerHTML = `<h3>${s.title}</h3>
+      <div class="grid2">
+        <div><b>${s.cards}</b>karet (očekáváno ${s.expected_cards})</div>
+        <div><b>${s.symbols_per_card.join(', ')}</b>symbolů na kartě</div>
+        <div><b>${s.distinct_images}</b>různých obrázků použito${s.images_unused ? ` (z ${s.images_requested}, ${s.images_unused} zbyde)` : ''}</div>
+        <div><b>${s.pairs_checked.toLocaleString('cs')}</b>dvojic karet zkontrolováno</div>
+      </div>
+      <div class="verdict ${ok ? 'ok' : ''}">${ok ? '✔' : '✘'} Dvojic, které nemají právě 1 společný symbol: <b>${s.pairs_not_exactly_one}</b>.
+        Duplicitních karet: ${s.duplicate_cards}. Počet karet ${s.cards_match_expected ? 'odpovídá' : 'NEODPOVÍDÁ'} nezávislému výpočtu.<br>
+        <small>Četnost symbolů: ${hist}.</small></div>
+      <ul class="notes">${s.notes.map(n => `<li>${n}</li>`).join('')}</ul>
+      <div class="row"><button class="btn ghost" data-act="show">Ukázat karty a ověřit dvojici</button>
+        <button class="btn" data-act="pdf">PDF celé sady</button><button class="btn" data-act="docx">Word celé sady</button>
+        <span class="muted pick-msg"></span></div>
+      <div class="cards"></div>`;
+    box.appendChild(el);
+    const body = (extra={}) => ({ sample: true, order: s.order, images: s.images_requested, cards: s.cards_param,
+      settings: settings(), page: $('page').value, cut_line: true, ...extra });
+    el.querySelectorAll('button[data-act]').forEach(b => b.onclick = async () => {
+      const msg = el.querySelector('.pick-msg');
+      if (b.dataset.act === 'show') {
+        msg.textContent = 'Počítám…';
+        const r = await (await post('/api/deck', body({limit: 12}))).json();
+        const grid = el.querySelector('.cards'); grid.innerHTML = r.cards.map(c => cardHTML(c, settings().diameter)).join('');
+        let picked = [];
+        grid.onclick = e => {
+          const cd = e.target.closest('.card'); if (!cd) return;
+          const i = +cd.dataset.i;
+          picked = picked.includes(i) ? picked.filter(x => x !== i) : [...picked, i].slice(-2);
+          grid.querySelectorAll('.card').forEach(c => c.classList.toggle('pick', picked.includes(+c.dataset.i)));
+          grid.querySelectorAll('img.hit').forEach(im => im.classList.remove('hit'));
+          if (picked.length === 2) {
+            const a = new Set(r.card_symbols[picked[0]]), common = r.card_symbols[picked[1]].filter(x => a.has(x));
+            grid.querySelectorAll('.card.pick img').forEach(im => { if (common.includes(+im.dataset.sym)) im.classList.add('hit'); });
+            msg.innerHTML = `Karty <b>${picked[0]+1}</b> a <b>${picked[1]+1}</b>: společných symbolů <b>${common.length}</b>` +
+              (common.length === 1 ? ` – symbol č. <b>${common[0] + 1}</b> ✔` : ' ✘');
+          } else msg.textContent = 'Klikněte na dvě karty.';
+        };
+        msg.textContent = `Náhled prvních ${r.cards.length} karet. Klikněte na dvě karty.`;
+      } else {
+        msg.textContent = 'Generuji…';
+        try {
+          const r = await post('/api/' + b.dataset.act, body());
+          const a = document.createElement('a'); a.href = URL.createObjectURL(await r.blob());
+          a.download = `dobble_test_${s.id}.${b.dataset.act}`; a.click(); msg.textContent = 'Hotovo.';
+        } catch(e) { msg.textContent = e.message; }
+      }
+    });
+  }
+}
 
 refresh();
+if (location.hash.startsWith("#samples")) tab("samples");
+if (location.hash === "#samples-demo") {   // ukázkový režim: otevře 3. sadu a vybere dvě karty
+  const t = setInterval(() => {
+    const b = document.querySelectorAll('button[data-act=show]')[2]; if (!b) return; clearInterval(t); b.click();
+    setTimeout(() => { const c = document.querySelectorAll('.sample')[2].querySelectorAll('.card'); c[0].click(); c[4].click(); }, 2500);
+  }, 300);
+}
 </script>
 </body>
 </html>

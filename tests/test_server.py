@@ -27,6 +27,7 @@ def make_png(i: int, transparent: bool = True) -> bytes:
 def client(tmp_path, monkeypatch):
     monkeypatch.setattr(server, "ORIG", tmp_path / "orig")
     monkeypatch.setattr(server, "CACHE", tmp_path / "prep")
+    monkeypatch.setattr(server, "SAMPLE_CACHE", tmp_path / "samples")
     server.app.config["TESTING"] = True
     return server.app.test_client()
 
@@ -40,9 +41,12 @@ def upload(client, n):
 def test_plan_follows_image_count(client):
     upload(client, 31)
     d = client.get("/api/images").json
-    assert d["count"] == 31 and d["best_order"] == 5
+    assert d["count"] == 31
     avail = [p["order"] for p in d["plan"] if p["available"]]
     assert avail == [2, 3, 4, 5]
+    c = client.get("/api/candidates?images=31").json["candidates"]
+    best = [x for x in c if x["recommended"]][0]
+    assert (best["order"], best["cards"], best["symbols_per_card"]) == (5, 31, 6)
 
 
 def test_rejects_too_few_images(client):
@@ -75,3 +79,43 @@ def test_delete_image(client):
     assert client.get("/api/images").json["count"] == 2
     client.delete("/api/images")
     assert client.get("/api/images").json["count"] == 0
+
+
+@pytest.mark.parametrize("m,order,cards,spc,used", [(56, 7, 49, 8, 56), (57, 7, 57, 8, 57), (58, 7, 57, 8, 57)])
+def test_candidates_recommended(client, m, order, cards, spc, used):
+    c = client.get(f"/api/candidates?images={m}").json["candidates"]
+    best = [x for x in c if x["recommended"]][0]
+    assert (best["order"], best["cards"], best["symbols_per_card"], best["images_used"]) == (order, cards, spc, used)
+
+
+def test_deck_with_trimmed_images(client):
+    upload(client, 56)
+    j = client.post("/api/deck", json={"order": 7, "images": 56, "settings": {"seed": 1}}).json
+    assert j["cards_total"] == 49 and j["distinct_images"] == 56
+    r = client.post("/api/pdf", json={"order": 7, "images": 56, "settings": {"seed": 1}})
+    assert r.status_code == 200 and r.data[:4] == b"%PDF"
+
+
+def test_docx_export(client):
+    upload(client, 13)
+    r = client.post("/api/docx", json={"order": 3, "settings": {"diameter": 80}})
+    assert r.status_code == 200 and r.data[:2] == b"PK"
+
+
+def test_samples_report(client):
+    j = client.get("/api/samples").json["samples"]
+    by = {s["id"]: s for s in j}
+    assert [s["cards"] for s in j] == [55, 57, 49, 57, 18]
+    for s in j:
+        assert s["pairs_not_exactly_one"] == 0 and s["cards_match_expected"] and s["duplicate_cards"] == 0
+        assert s["pairs_checked"] == s["cards"] * (s["cards"] - 1) // 2
+    assert by["orig55"]["appearances_histogram"] == {"6": 1, "7": 14, "8": 42}
+    assert by["plus1_ord7"]["images_unused"] == 1 and by["plus1_ord8"]["distinct_images"] == 58
+
+
+def test_sample_deck_and_pdf_without_uploads(client):
+    j = client.post("/api/deck", json={"sample": True, "order": 7, "images": 56, "limit": 3}).json
+    assert j["cards_total"] == 49 and len(j["cards"]) == 3
+    assert client.get(j["cards"][0]["symbols"][0]["image"]).status_code == 200
+    r = client.post("/api/pdf", json={"sample": True, "order": 7, "images": 57, "cards": 55})
+    assert r.status_code == 200 and r.data[:4] == b"%PDF"

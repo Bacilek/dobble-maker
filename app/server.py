@@ -1,6 +1,7 @@
 """Lokální webová aplikace Dobble Maker (Flask)."""
 from __future__ import annotations
 
+import io
 import re
 import threading
 import webbrowser
@@ -9,15 +10,18 @@ from pathlib import Path
 from flask import Flask, jsonify, request, send_file, send_from_directory
 from werkzeug.utils import secure_filename
 
-from dobble.engine import SUPPORTED_ORDERS, best_order, build_deck, full_size, plan_options, verify
-from dobble.images import prepare_symbol
-from dobble.layout import Settings, layout_deck, placements_to_json
+from dobble.docx_export import render_docx
+from dobble.engine import SUPPORTED_ORDERS, candidates, full_size, make_deck, plan_options, verify
+from dobble.images import prepare_symbol, symbol_ratio
+from dobble.layout import Settings, layout_deck, placements_to_json, with_draw_sizes
 from dobble.pdf import PAGES, grid_for, render_pdf
+from dobble.samples import SAMPLES, explain, sample_info, sample_symbols
 
 ROOT = Path(__file__).resolve().parent.parent
 DATA = ROOT / "data"
 ORIG = DATA / "originals"
 CACHE = DATA / "prepared"
+SAMPLE_CACHE = DATA / "samples"
 PORT = 8765
 ALLOWED = {".png", ".jpg", ".jpeg", ".webp", ".gif", ".bmp"}
 
@@ -26,6 +30,7 @@ app.config["MAX_CONTENT_LENGTH"] = 500 * 1024 * 1024
 _lock = threading.Lock()
 
 
+# ---------------------------------------------------------------- knihovna obrázků
 def _images() -> list[dict]:
     """Knihovna obrázků seřazená podle pořadí nahrání (prefix 0001_...)."""
     ORIG.mkdir(parents=True, exist_ok=True)
@@ -44,6 +49,23 @@ def _prepared(item: dict) -> Path:
     return dst
 
 
+def _sources(body: dict, need: int) -> list[dict]:
+    """Obrázky pro symboly 0..need-1: syntetické (testovací sada) nebo nahrané."""
+    if body.get("sample"):
+        paths = sample_symbols(need, SAMPLE_CACHE)
+        return [{"url": f"/sample/{i}.png", "path": p} for i, p in enumerate(paths)]
+    imgs = _images()
+    if len(imgs) < need:
+        raise ValueError(f"Potřeba {need} obrázků, nahráno je {len(imgs)}")
+    return [{"url": f"/img/{i['id']}.png", "path": _prepared(i)} for i in imgs[:need]]
+
+
+def _layouts(deck, s, srcs, limit=None):
+    lay = layout_deck(deck.cards[:limit] if limit else deck.cards, s)
+    return with_draw_sizes(lay, lambda sym: symbol_ratio(srcs[sym]["path"]))
+
+
+# ---------------------------------------------------------------- stránky a knihovna
 @app.get("/")
 def index():
     return send_from_directory(app.static_folder, "index.html")
@@ -56,8 +78,15 @@ def api_images():
         "images": [{"id": i["id"], "name": i["name"]} for i in imgs],
         "count": len(imgs),
         "plan": plan_options(len(imgs)),
-        "best_order": best_order(len(imgs)),
     })
+
+
+@app.get("/api/candidates")
+def api_candidates():
+    m = request.args.get("images", type=int)
+    if not m or m < 7 or m > 400:
+        return jsonify({"error": "Počet různých obrázků musí být 7–400"}), 400
+    return jsonify({"images": m, "candidates": candidates(m)})
 
 
 @app.post("/api/images")
@@ -113,19 +142,24 @@ def api_img(img_id: int):
     return ("", 404)
 
 
+@app.get("/sample/<int:i>.png")
+def api_sample_img(i: int):
+    if not 0 <= i < 400:
+        return ("", 404)
+    return send_file(sample_symbols(i + 1, SAMPLE_CACHE)[i], mimetype="image/png", max_age=3600)
+
+
+# ---------------------------------------------------------------- balíček, PDF, DOCX
 def _parse_request():
     body = request.get_json(force=True)
     order = int(body["order"])
     if order not in SUPPORTED_ORDERS:
         raise ValueError(f"Nepodporovaný řád {order}")
-    imgs = _images()
-    need = full_size(order)
-    if len(imgs) < need:
-        raise ValueError(f"Řád {order} potřebuje {need} obrázků, nahráno je {len(imgs)}")
+    n_images = int(body["images"]) if body.get("images") else None
     n_cards = int(body["cards"]) if body.get("cards") else None
     st = body.get("settings", {})
     s = Settings(
-        card_diameter_mm=float(st.get("diameter", 83)),
+        card_diameter_mm=float(st.get("diameter", 90)),
         margin_mm=float(st.get("margin", 3)),
         gap_mm=float(st.get("gap", 1)),
         min_scale=float(st.get("min_scale", 0.55)),
@@ -137,19 +171,17 @@ def _parse_request():
         raise ValueError("Průměr karty musí být 30–200 mm")
     if not (0.1 <= s.min_scale <= s.max_scale <= 1.0):
         raise ValueError("Velikosti symbolů: 0,1 ≤ min ≤ max ≤ 1")
-    deck = build_deck(order, n_cards)
-    # symbol i -> i-tý nahraný obrázek; použijí se jen ty, které karty skutečně obsahují
-    used = sorted({sym for c in deck.cards for sym in c})
-    return deck, s, imgs, used, body
+    deck = make_deck(order, n_images, n_cards)
+    srcs = _sources(body, deck.symbols_used)
+    return deck, s, srcs, body
 
 
 @app.post("/api/deck")
 def api_deck():
     try:
-        deck, s, imgs, used, body = _parse_request()
+        deck, s, srcs, body = _parse_request()
         limit = int(body.get("limit", 0)) or len(deck.cards)
-        cards = deck.cards[:limit]
-        layouts = layout_deck(cards, s)
+        layouts = _layouts(deck, s, srcs, limit)
     except (ValueError, RuntimeError, KeyError) as e:
         return jsonify({"error": str(e)}), 400
     page = body.get("page", "A4")
@@ -159,34 +191,57 @@ def api_deck():
         "order": deck.order,
         "symbols_per_card": deck.symbols_per_card,
         "cards_total": len(deck.cards),
-        "distinct_images": len(used),
+        "distinct_images": deck.symbols_used,
         "grid": [cols, rows],
         "pages": -(-len(deck.cards) // per) if per else None,
-        "cards": [{"index": i, "symbols": [dict(p, image=imgs[p["symbol"]]["id"])
+        "cards": [{"index": i, "symbols": [dict(p, image=srcs[p["symbol"]]["url"])
                                             for p in placements_to_json(pl)]}
                   for i, pl in enumerate(layouts)],
+        "card_symbols": deck.cards[:limit],
     })
+
+
+def _export(kind: str):
+    try:
+        deck, s, srcs, body = _parse_request()
+        page = body.get("page", "A4")
+        if page not in PAGES:
+            raise ValueError("Neznámý formát papíru")
+        layouts = _layouts(deck, s, srcs)
+        paths = {i: src["path"] for i, src in enumerate(srcs)}
+        cut = bool(body.get("cut_line", True))
+        if kind == "pdf":
+            data = render_pdf(layouts, paths, s, page, cut)
+            mime, ext = "application/pdf", "pdf"
+        else:
+            data = render_docx(layouts, paths, s, page, cut)
+            mime, ext = ("application/vnd.openxmlformats-officedocument.wordprocessingml.document", "docx")
+    except (ValueError, RuntimeError, KeyError) as e:
+        return jsonify({"error": str(e)}), 400
+    return send_file(io.BytesIO(data), mimetype=mime, as_attachment=True,
+                     download_name=f"dobble_{len(deck.cards)}_karet.{ext}")
 
 
 @app.post("/api/pdf")
 def api_pdf():
-    try:
-        deck, s, imgs, used, body = _parse_request()
-        layouts = layout_deck(deck.cards, s)
-        paths = {sym: _prepared(imgs[sym]) for sym in used}
-        page = body.get("page", "A4")
-        if page not in PAGES:
-            raise ValueError("Neznámý formát papíru")
-        data = render_pdf(layouts, paths, s, page, bool(body.get("cut_line", True)))
-    except (ValueError, RuntimeError, KeyError) as e:
-        return jsonify({"error": str(e)}), 400
-    import io
-    return send_file(io.BytesIO(data), mimetype="application/pdf", as_attachment=True,
-                     download_name=f"dobble_{len(deck.cards)}_karet.pdf")
+    return _export("pdf")
+
+
+@app.post("/api/docx")
+def api_docx():
+    return _export("docx")
+
+
+# ---------------------------------------------------------------- testovací sady
+@app.get("/api/samples")
+def api_samples():
+    return jsonify({"samples": [explain(sid) | {"cards_param": sample_info(sid)["cards"]}
+                                for sid, *_ in SAMPLES]})
 
 
 @app.get("/api/verify/<int:order>")
 def api_verify(order: int):
+    from dobble.engine import build_deck
     return jsonify({"errors": verify(build_deck(order))})
 
 

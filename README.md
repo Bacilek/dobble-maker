@@ -11,9 +11,11 @@ Podrobná dokumentace karet a matematiky: [docs/DOBBLE.md](docs/DOBBLE.md)
 
 ## Použití
 1. Přetáhněte obrázky (PNG s průhledností vypadá nejlépe; neprůhledné se ořežou do kruhu).
-2. Zvolte velikost balíčku, např. 57 obrázků = 57 karet po 8 symbolech (originální Dobble), případně zkraťte na 55 karet.
-3. Nastavte průměr karty (výchozí 83 mm), velikosti symbolů, natočení, seed.
-4. Náhled a „Stáhnout PDF“ (A4 nebo Letter, kulaté karty s řeznou čárou).
+2. Zadejte **kolik různých obrázků** má balíček mít (nebo nechte všechny nahrané). Aplikace nabídne možnosti (karet / symbolů na kartě) a doporučí tu s nejvíc kartami. Při 57 obrázcích je to originální Dobble (57 karet po 8, lze zkrátit na 55).
+3. Nastavte průměr karty (výchozí 90 mm; originál se uvádí 83–90 mm), velikosti symbolů, natočení, seed.
+4. Náhled a stažení **PDF** nebo **Word (.docx)** (A4 nebo Letter, kulaté karty s řeznou čárou). Tiskněte na 100 %.
+
+Záložka **Testovací sady** obsahuje hotové ukázky (57/55, 57, 56 a 58 obrázků) s ověřením počtů i „právě 1 společného symbolu“ u každé dvojice a s možností kliknout na dvě karty a vidět jejich společný symbol.
 
 ## Vývoj
 ```

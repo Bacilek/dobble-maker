@@ -56,7 +56,7 @@ def render_pdf(layouts: list[list[Placement]], images: dict[int, Path], s: Setti
             c.saveState()
             c.translate((cx + p.x) * mm, (cy - p.y) * mm)  # y dolů v layoutu, nahoru v PDF
             c.rotate(-p.rot)
-            half = p.size / 2 * mm
+            half = (p.draw or p.size) / 2 * mm
             c.drawImage(str(images[p.symbol]), -half, -half, 2 * half, 2 * half,
                         mask="auto", preserveAspectRatio=True)
             c.restoreState()
