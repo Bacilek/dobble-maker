@@ -3,7 +3,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from PIL import Image, ImageDraw, ImageOps
+from PIL import Image, ImageDraw, ImageFilter, ImageOps
 from PIL.PngImagePlugin import PngInfo
 
 MAX_PX = 700  # ≈ 210 DPI pro symbol 85 mm; pro karty ~83 mm s 8 symboly bohatě stačí (>300 DPI)
@@ -18,6 +18,10 @@ def process(im: Image.Image) -> Image.Image:
     im = ImageOps.exif_transpose(im)
     has_alpha = im.mode in ("RGBA", "LA") or (im.mode == "P" and "transparency" in im.info)
     im = im.convert("RGBA")
+    if not has_alpha:
+        cut = remove_flat_background(im)
+        if cut is not None:
+            im, has_alpha = cut, True
     if has_alpha:
         bbox = im.getchannel("A").point(lambda a: 255 if a > 8 else 0).getbbox()
         if bbox:
@@ -37,6 +41,34 @@ def process(im: Image.Image) -> Image.Image:
     if im.width > MAX_PX:
         im = im.resize((MAX_PX, MAX_PX), Image.LANCZOS)
     return im
+
+
+def remove_flat_background(im: Image.Image, thresh: int = 60) -> Image.Image | None:
+    """Zprůhlední jednobarevné (typicky bílé) pozadí zaplavením od rohů.
+
+    Vrací None, pokud pozadí není jednobarevné (rohy se liší) nebo by zmizelo příliš
+    málo / příliš mnoho obrázku (pak se obrázek místo toho ořízne do kruhu).
+    Vnitřní oblasti stejné barvy, které nesouvisí s okrajem (např. bílé oko), zůstanou.
+    """
+    rgb = im.convert("RGB")
+    w, h = rgb.size
+    corners = [(0, 0), (w - 1, 0), (0, h - 1), (w - 1, h - 1)]
+    ref = rgb.getpixel(corners[0])
+    if any(sum(abs(a - b) for a, b in zip(ref, rgb.getpixel(c))) > 60 for c in corners):
+        return None
+    out = rgb.convert("RGBA")
+    for c in corners:
+        ImageDraw.floodfill(out, c, (0, 0, 0, 0), thresh=thresh)
+    alpha = out.getchannel("A")
+    hist = alpha.histogram()
+    cleared = hist[0] / (w * h)
+    if not 0.05 <= cleared <= 0.90:
+        return None
+    # odstranění 1px lemu barvy pozadí a lehké zjemnění hrany
+    alpha = alpha.filter(ImageFilter.MinFilter(3)).filter(ImageFilter.GaussianBlur(0.7))
+    res = rgb.convert("RGBA")
+    res.putalpha(alpha)
+    return res
 
 
 def content_ratio(im: Image.Image) -> float:

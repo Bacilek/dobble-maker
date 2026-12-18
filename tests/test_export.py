@@ -84,3 +84,31 @@ def test_docx_picture_sizes(setup):
     assert len(rows) == 6 and all(abs(int(r) / 56.6929 - 92) < 0.5 for r in rows)
     # 3 řádky × 92 mm = 276 mm se vejde do 297 − 2×5 mm = 287 mm
     assert 3 * 92 <= 287
+
+
+def test_flat_background_removed_from_jpeg():
+    from PIL import ImageDraw
+    from dobble.images import process
+    im = Image.new("RGB", (500, 400), (250, 250, 250))
+    d = ImageDraw.Draw(im)
+    d.ellipse((120, 60, 380, 320), fill=(200, 40, 40))
+    d.ellipse((180, 140, 230, 190), fill=(255, 255, 255))      # bílé oko uvnitř zůstat musí
+    buf = io.BytesIO(); im.save(buf, "JPEG", quality=70); buf.seek(0)
+    out = process(Image.open(buf))
+    a = out.getchannel("A")
+    assert a.getpixel((2, 2)) == 0 and a.getpixel((out.width - 3, out.height - 3)) == 0   # rohy průhledné
+    cx, cy = out.width // 2, out.height // 2
+    assert a.getpixel((cx, cy)) == 255
+    # oko (bílé, uvnitř) není průhledné
+    ex, ey = round((205 - 120) / 260 * out.width), round((165 - 60) / 260 * out.height)
+    assert a.getpixel((ex, ey)) > 200
+
+
+def test_non_flat_photo_falls_back_to_circle():
+    from dobble.images import process
+    import random
+    rnd = random.Random(1)
+    im = Image.new("RGB", (200, 200))
+    im.putdata([(rnd.randrange(256), rnd.randrange(256), rnd.randrange(256)) for _ in range(200 * 200)])
+    out = process(im)
+    assert out.getchannel("A").getpixel((0, 0)) == 0 and out.getchannel("A").getpixel((100, 100)) == 255
