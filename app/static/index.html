@@ -115,7 +115,7 @@
         <span id="status" class="muted"></span>
       </div>
       <div class="muted" style="font-size:13px;margin-top:6px">Tiskněte na <b>100 % / „Skutečná velikost“</b>, ne „Přizpůsobit stránce“, jinak se změní průměr karty.</div>
-      <div id="cards" class="cards"></div>
+      <div id="pcards" class="cards"></div>
     </section>
   </div>
 </main>
@@ -284,7 +284,7 @@ $('preview').onclick = async () => {
     $('info').classList.remove('hidden');
     $('info').innerHTML = `<b>${d.cards_total} karet</b>, ${d.symbols_per_card} symbolů na kartě, <b>${d.distinct_images} různých obrázků</b>` +
       (d.pages ? `, ${d.pages} stran (${d.grid[0]}×${d.grid[1]} karet na straně)` : '') + '.';
-    $('cards').innerHTML = d.cards.map(c => cardHTML(c, settings().diameter)).join('');
+    $('pcards').innerHTML = d.cards.map(c => cardHTML(c, settings().diameter)).join('');
     $('status').textContent = 'Náhled prvních ' + d.cards.length + ' karet';
   } catch(e) { $('err').textContent = e.message; $('status').textContent = ''; }
 };
@@ -363,6 +363,7 @@ async function loadSamples() {
 
 refresh();
 if (location.hash.startsWith("#samples")) tab("samples");
+if (location.hash === "#mine-demo") setTimeout(() => $('preview').click(), 1500);   // ukázkový režim
 if (location.hash === "#samples-demo") {   // ukázkový režim: otevře 3. sadu a vybere dvě karty
   const t = setInterval(() => {
     const b = document.querySelectorAll('button[data-act=show]')[2]; if (!b) return; clearInterval(t); b.click();
