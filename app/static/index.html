@@ -77,6 +77,8 @@
       <h2 style="margin-top:14px">…nebo zástupné dlaždice postav</h2>
       <div class="muted" style="font-size:13px">Barevný kruh + emoji + jméno (náhled rozložení, ne oficiální obrázky). Později je nahradíte vlastními obrázky.</div>
       <div class="row"><span id="themes"></span></div>
+      <details style="margin-top:6px"><summary class="muted">Hledání obrázků postav (otevře Google Obrázky, nic se nestahuje)</summary>
+        <div id="searchlinks" style="font-size:13px;line-height:1.9"></div></details>
     </section>
     <section>
       <h2>3. Nastavení karty</h2>
@@ -149,7 +151,7 @@ async function refresh() {
   state.count = d.count;
   $('count').textContent = 'Nahráno: ' + d.count;
   $('thumbs').innerHTML = d.images.map(i =>
-    `<div class="th" title="${i.name}"><img src="/img/${i.id}.png" loading="lazy"><button data-id="${i.id}">×</button></div>`).join('');
+    `<div class="th" data-rid="${i.id}" title="${i.name} – klikněte nebo přetáhněte sem obrázek pro nahrazení"><img src="/img/${i.id}.png?t=${Date.now()}" loading="lazy"><button data-id="${i.id}">×</button></div>`).join('');
   if (!$('m').value || +$('m').value > d.count) $('m').value = d.count >= 7 ? d.count : '';
   $('m').max = d.count || 400;
   $('mhint').textContent = d.count ? `(nahráno ${d.count}, max. tolik)` : 'nejdřív nahrajte obrázky';
@@ -212,7 +214,26 @@ $('file').onchange = e => { upload(e.target.files); e.target.value = ''; };
 ['dragenter','dragover'].forEach(ev => $('drop').addEventListener(ev, e => { e.preventDefault(); $('drop').classList.add('over'); }));
 ['dragleave','drop'].forEach(ev => $('drop').addEventListener(ev, e => { e.preventDefault(); $('drop').classList.remove('over'); }));
 $('drop').addEventListener('drop', e => upload(e.dataTransfer.files));
-$('thumbs').onclick = async e => { const id = e.target.dataset.id; if (id) { await api('/api/images/' + id, {method:'DELETE'}); $('m').value=''; refresh(); } };
+async function replaceImage(id, file) {
+  const fd = new FormData(); fd.append('file', file);
+  $('status').textContent = 'Nahrazuji…';
+  try { await api('/api/images/' + id + '/replace', {method:'POST', body: fd}); $('status').textContent = 'Obrázek nahrazen.'; }
+  catch(e) { $('status').textContent = e.message; }
+  refresh();
+}
+let replaceId = null;
+const rep = document.createElement('input'); rep.type = 'file'; rep.accept = 'image/*'; rep.hidden = true; document.body.appendChild(rep);
+rep.onchange = () => { if (rep.files[0] && replaceId) replaceImage(replaceId, rep.files[0]); rep.value = ''; };
+$('thumbs').onclick = async e => {
+  if (e.target.dataset.id) { await api('/api/images/' + e.target.dataset.id, {method:'DELETE'}); $('m').value=''; refresh(); return; }
+  const t = e.target.closest('.th'); if (t) { replaceId = +t.dataset.rid; rep.click(); }
+};
+$('thumbs').addEventListener('dragover', e => { if (e.target.closest('.th')) { e.preventDefault(); e.stopPropagation(); } });
+$('thumbs').addEventListener('drop', e => {
+  const t = e.target.closest('.th'); if (!t) return;
+  e.preventDefault(); e.stopPropagation();
+  if (e.dataTransfer.files[0]) replaceImage(+t.dataset.rid, e.dataTransfer.files[0]);
+});
 $('clear').onclick = async () => { if (confirm('Smazat všechny nahrané obrázky?')) { await api('/api/images', {method:'DELETE'}); $('m').value=''; refresh(); } };
 $('reseed').onclick = () => { $('seed').value = Math.floor(Math.random()*1e6); };
 async function addEmoji(text) {
@@ -238,7 +259,10 @@ async function addTiles(themes) {
 }
 api('/api/tiles/themes').then(r => r.json()).then(t => {
   $('themes').innerHTML = '<button class="btn" data-t="*">Všechny postavy (' + Object.values(t).reduce((a, b) => a + b.length, 0) + ')</button> ' +
-    Object.keys(t).map(k => `<button class="btn ghost" data-t="${k}" title="${t[k].join(', ')}">${k} (${t[k].length})</button>`).join(' ');
+    Object.keys(t).map(k => `<button class="btn ghost" data-t="${k}" title="${t[k].map(x => x.label).join(', ')}">${k} (${t[k].length})</button>`).join(' ');
+  const url = q => 'https://www.google.com/search?tbm=isch&tbs=ic:trans&q=' + encodeURIComponent(q + ' png transparent');
+  $('searchlinks').innerHTML = Object.keys(t).map(k => `<b>${k}:</b> ` +
+    t[k].map(x => `<a href="${url(x.query)}" target="_blank" rel="noopener">${x.label}</a>`).join(' · ')).join('<br>');
   $('themes').onclick = e => { const k = e.target.dataset.t; if (k) addTiles(k === '*' ? null : [k]); };
 });
 $('c55').onclick = () => { $('cards').value = 55; };

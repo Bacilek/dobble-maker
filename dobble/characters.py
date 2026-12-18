@@ -27,3 +27,19 @@ def all_items(names=None):
             continue
         for label, emoji in items:
             yield theme, color, label, emoji
+
+
+# Anglický hledací dotaz pro každou postavu (jen pro odkazy na vyhledávání, nic se nestahuje)
+SEARCH_TERMS = {
+    "Harry": "Harry Potter", "Voldemort": "Lord Voldemort", "Brumbál": "Albus Dumbledore",
+    "Hermiona": "Hermione Granger", "Ron": "Ron Weasley", "Hagrid": "Rubeus Hagrid",
+    "Severus": "Severus Snape", "Dobby": "Dobby house elf Harry Potter",
+    "Rumi": "Rumi KPop Demon Hunters", "Mira": "Mira KPop Demon Hunters", "Zoey": "Zoey KPop Demon Hunters",
+    "Jinu": "Jinu KPop Demon Hunters", "Gwi-Ma": "Gwi-Ma KPop Demon Hunters", "Celine": "Celine KPop Demon Hunters",
+    "Elsa": "Elsa Frozen", "Anna": "Anna Frozen", "Olaf": "Olaf Frozen", "Kristoff": "Kristoff Frozen",
+    "Sven": "Sven reindeer Frozen", "Hans": "Prince Hans Frozen",
+    "Lišaj": "Hawk Moth Miraculous", "Beruška": "Ladybug Miraculous", "Černý kocour": "Cat Noir Miraculous",
+    "Wednesday": "Wednesday Addams Netflix", "Enid": "Enid Sinclair Wednesday", "Thing": "Thing hand Wednesday",
+    "Morticia": "Morticia Addams Wednesday", "Gomez": "Gomez Addams Wednesday", "Pugsley": "Pugsley Addams Wednesday",
+    "Fester": "Uncle Fester Wednesday", "Xavier": "Xavier Thorpe Wednesday",
+}

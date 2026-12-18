@@ -12,7 +12,7 @@ from werkzeug.utils import secure_filename
 
 from dobble.docx_export import render_docx
 from dobble.emoji import codepoints, save_emoji, split_emoji
-from dobble.characters import THEMES, all_items
+from dobble.characters import SEARCH_TERMS, THEMES, all_items
 from dobble.images import save_symbol
 from dobble.presets import PRESETS
 from dobble.tiles import render_tile, slug
@@ -154,7 +154,8 @@ def api_emoji():
 
 @app.get("/api/tiles/themes")
 def api_tile_themes():
-    return jsonify({t: [lbl for lbl, _ in items] for t, (_, items) in THEMES.items()})
+    return jsonify({t: [{"label": lbl, "query": SEARCH_TERMS.get(lbl, f"{lbl} {t}")} for lbl, _ in items]
+                    for t, (_, items) in THEMES.items()})
 
 
 @app.post("/api/tiles")
@@ -179,6 +180,34 @@ def api_tiles():
             next_id += 1
             saved += 1
     return jsonify({"saved": saved, "skipped": skipped})
+
+
+@app.post("/api/images/<int:img_id>/replace")
+def api_replace(img_id: int):
+    """Nahradí obrázek (např. zástupnou dlaždici) novým; id i pořadí zůstanou, takže se balíček nezmění."""
+    f = request.files.get("file")
+    if f is None:
+        return jsonify({"error": "Chybí soubor"}), 400
+    name = secure_filename(f.filename or "") or "obrazek.png"
+    if Path(name).suffix.lower() not in ALLOWED:
+        return jsonify({"error": "Nepodporovaný formát"}), 400
+    with _lock:
+        old = next((i for i in _images() if i["id"] == img_id), None)
+        if old is None:
+            return jsonify({"error": "Obrázek nenalezen"}), 404
+        dst = ORIG / f"{img_id:04d}_{name}"
+        tmp = ORIG / f"tmp_{img_id}{dst.suffix}"
+        f.save(tmp)
+        try:
+            prepare_symbol(tmp, CACHE / f"{img_id}.new.png")
+        except Exception:
+            tmp.unlink(missing_ok=True)
+            (CACHE / f"{img_id}.new.png").unlink(missing_ok=True)
+            return jsonify({"error": "Soubor se nepodařilo zpracovat"}), 400
+        old["file"].unlink(missing_ok=True)
+        tmp.replace(dst)
+        (CACHE / f"{img_id}.new.png").replace(CACHE / f"{img_id}.png")
+    return jsonify({"ok": True})
 
 
 @app.delete("/api/images/<int:img_id>")

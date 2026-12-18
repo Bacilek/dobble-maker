@@ -141,3 +141,23 @@ def test_character_tiles_make_31_card_deck(client):
     best = [x for x in c if x["recommended"]][0]
     assert (best["order"], best["cards"], best["symbols_per_card"], best["images_used"]) == (5, 31, 6, 31)
     assert client.post("/api/pdf", json={"order": 5, "images": 31, "settings": {}}).data[:4] == b"%PDF"
+
+
+def test_replace_keeps_id_and_order(client):
+    upload(client, 3)
+    ids = [i["id"] for i in client.get("/api/images").json["images"]]
+    new = (io.BytesIO(make_png(99)), "nova.png")
+    r = client.post(f"/api/images/{ids[1]}/replace", data={"file": new}, content_type="multipart/form-data")
+    assert r.status_code == 200
+    after = client.get("/api/images").json["images"]
+    assert [i["id"] for i in after] == ids and after[1]["name"] == "nova.png"
+    assert client.get(f"/img/{ids[1]}.png").status_code == 200
+    bad = client.post(f"/api/images/{ids[1]}/replace", data={"file": (io.BytesIO(b"x"), "a.txt")}, content_type="multipart/form-data")
+    assert bad.status_code == 400
+    assert client.post("/api/images/9999/replace", data={"file": (io.BytesIO(make_png(1)), "a.png")}, content_type="multipart/form-data").status_code == 404
+
+
+def test_tile_theme_search_terms(client):
+    t = client.get("/api/tiles/themes").json
+    assert sum(len(v) for v in t.values()) == 31
+    assert all(x["query"] for v in t.values() for x in v)
