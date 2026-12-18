@@ -26,3 +26,7 @@ python -m venv .venv
 ```
 
 Struktura: `dobble/engine.py` (projektivní rovina nad GF(q)), `dobble/layout.py` (rozmístění symbolů), `dobble/pdf.py` (sazba), `app/` (Flask server + web UI).
+
+### Hromadný import vlastních obrázků postav
+
+Tlačítko **Importovat složku(y) podle názvů postav** (nebo přetažení složky na rámeček „Obrázky“) přiřadí soubory k zástupným dlaždicím podle názvu souboru, případně i složky: `elsa.png`, `Hermiona.jpg`, `Frozen/Olaf.png`, `dumbledore.png`, `cat-noir.png`. Diakritika, velikost písmen, číselné prefixy a běžné anglické názvy (Dumbledore, Snape, Ladybug, Hawk Moth…) nevadí. Pořadí i počet karet zůstanou stejné, obrázek jen nahradí dlaždici. Po importu aplikace vypíše, co se nepřiřadilo, co je nejednoznačné a které postavy mají stále zástupnou dlaždici. Pozadí se odstraní automaticky jen u jednobarevných obrázků; ostatní nahrávejte jako PNG s průhledností.

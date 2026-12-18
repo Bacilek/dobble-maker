@@ -43,3 +43,27 @@ SEARCH_TERMS = {
     "Morticia": "Morticia Addams Wednesday", "Gomez": "Gomez Addams Wednesday", "Pugsley": "Pugsley Addams Wednesday",
     "Fester": "Uncle Fester Wednesday", "Xavier": "Xavier Thorpe Wednesday",
 }
+
+
+# Alternativní názvy souborů pro hromadný import (slug label -> další varianty názvu).
+ALIASES = {
+    "harry": ["harry-potter", "potter"],
+    "voldemort": ["lord-voldemort", "tom-riddle"],
+    "brumbal": ["dumbledore", "albus-dumbledore", "albus"],
+    "hermiona": ["hermione", "hermione-granger", "granger"],
+    "ron": ["ron-weasley", "weasley"],
+    "hagrid": ["rubeus-hagrid"],
+    "severus": ["snape", "severus-snape", "kratochvil"],
+    "dobby": [],
+    "lisaj": ["hawk-moth", "hawkmoth", "papillon", "lisaj-hawk-moth"],
+    "beruska": ["ladybug", "marinette", "miraculous-ladybug"],
+    "cerny-kocour": ["cat-noir", "chat-noir", "catnoir", "adrien", "kocour"],
+    "wednesday": ["wednesday-addams", "addams"],
+    "morticia": ["morticia-addams"],
+    "gomez": ["gomez-addams"],
+    "pugsley": ["pugsley-addams"],
+    "fester": ["uncle-fester", "fester-addams"],
+    "xavier": ["xavier-thorpe"],
+    "gwi-ma": ["gwima", "gwi-ma-demon-king", "demon-king"],
+    "celine": ["celine-kpop"],
+}

@@ -67,6 +67,11 @@
       <h2>1. Obrázky</h2>
       <div id="drop">Přetáhněte sem obrázky nebo klikněte (PNG s průhledností vypadá nejlépe)</div>
       <input type="file" id="file" multiple accept="image/*" hidden>
+      <input type="file" id="folder" webkitdirectory multiple hidden>
+      <div class="row" style="margin-top:8px"><button class="btn ghost" id="importbtn">Importovat složku(y) podle názvů postav</button>
+        <label class="muted" style="font-size:13px"><input type="checkbox" id="addun"> nepřiřazené přidat jako nové</label></div>
+      <div class="muted" style="font-size:13px">Soubory pojmenujte podle postavy (<code>elsa.png</code>, <code>Hermiona.jpg</code>, <code>Frozen/Olaf.png</code>) – nahradí zástupné dlaždice. Složku můžete i přetáhnout na rámeček výše.</div>
+      <div id="importres" style="font-size:13px;margin-top:6px"></div>
       <div class="row" style="margin-top:10px"><span id="count" class="muted">Nahráno: 0</span>
         <button class="btn ghost" id="clear">Smazat vše</button></div>
       <div id="thumbs"></div>
@@ -217,7 +222,41 @@ $('drop').onclick = () => $('file').click();
 $('file').onchange = e => { upload(e.target.files); e.target.value = ''; };
 ['dragenter','dragover'].forEach(ev => $('drop').addEventListener(ev, e => { e.preventDefault(); $('drop').classList.add('over'); }));
 ['dragleave','drop'].forEach(ev => $('drop').addEventListener(ev, e => { e.preventDefault(); $('drop').classList.remove('over'); }));
-$('drop').addEventListener('drop', e => upload(e.dataTransfer.files));
+async function walk(entry, prefix, out) {
+  if (entry.isFile) { const f = await new Promise(r => entry.file(r)); out.push([f, prefix + entry.name]); }
+  else if (entry.isDirectory) {
+    const rd = entry.createReader(); let batch;
+    do { batch = await new Promise(r => rd.readEntries(r)); for (const e of batch) await walk(e, prefix + entry.name + '/', out); } while (batch.length);
+  }
+}
+async function importFiles(pairs) {
+  if (!pairs.length) return;
+  const fd = new FormData();
+  for (const [f, p] of pairs) { fd.append('files', f); fd.append('paths', p); }
+  if ($('addun').checked) fd.append('add_unmatched', '1');
+  $('status').textContent = 'Importuji ' + pairs.length + ' souborů…';
+  try {
+    const r = await (await api('/api/import', { method:'POST', body: fd })).json();
+    const li = (a, f) => a.length ? '<ul style="margin:2px 0 4px 18px;padding:0">' + a.map(x => '<li>' + f(x) + '</li>').join('') + '</ul>' : '';
+    $('importres').innerHTML = `<b>Nahrazeno ${r.replaced.length}</b>` + (r.added ? `, přidáno nových ${r.added}` : '')
+      + li(r.replaced, x => `${x.file} → ${x.label}`)
+      + (r.unmatched.length ? `<b style="color:#b45309">Nepřiřazeno ${r.unmatched.length}</b>` + li(r.unmatched, x => `${x.file} (${x.why})`) : '')
+      + (r.duplicates.length ? `<b style="color:#b45309">Duplicity (použit první soubor) ${r.duplicates.length}</b>` + li(r.duplicates, x => `${x.file} → ${x.label}`) : '')
+      + (r.rejected.length ? `<b style="color:#b91c1c">Nezpracováno ${r.rejected.length}</b>` + li(r.rejected, x => x) : '')
+      + (r.missing.length ? `<b>Stále zástupná dlaždice (${r.missing.length}):</b> ${r.missing.join(', ')}` : '<b>Všechny postavy mají vlastní obrázek.</b>');
+    $('status').textContent = `Import: nahrazeno ${r.replaced.length}, nepřiřazeno ${r.unmatched.length}`;
+  } catch(e) { $('status').textContent = e.message; }
+  refresh();
+}
+$('importbtn').onclick = () => $('folder').click();
+$('folder').onchange = e => { importFiles([...e.target.files].map(f => [f, f.webkitRelativePath || f.name])); e.target.value = ''; };
+$('drop').addEventListener('drop', async e => {
+  const items = [...(e.dataTransfer.items || [])].map(i => i.webkitGetAsEntry && i.webkitGetAsEntry());
+  if (items.some(en => en && en.isDirectory)) {
+    const pairs = []; for (const en of items) if (en) await walk(en, '', pairs);
+    importFiles(pairs);
+  } else upload(e.dataTransfer.files);
+});
 async function replaceImage(id, file) {
   const fd = new FormData(); fd.append('file', file);
   $('status').textContent = 'Nahrazuji…';

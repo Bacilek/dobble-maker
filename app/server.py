@@ -7,6 +7,7 @@ import threading
 import webbrowser
 from pathlib import Path
 
+from PIL import Image
 from flask import Flask, jsonify, request, send_file, send_from_directory
 from werkzeug.utils import secure_filename
 
@@ -14,6 +15,7 @@ from dobble.docx_export import render_docx
 from dobble.emoji import codepoints, save_emoji, split_emoji
 from dobble.characters import SEARCH_TERMS, THEMES, all_items
 from dobble.images import save_symbol
+from dobble.matching import match_path, tile_catalog
 from dobble.presets import PRESETS
 from dobble.tiles import render_tile, slug
 from dobble.engine import SUPPORTED_ORDERS, candidates, full_size, make_deck, plan_options, verify
@@ -208,6 +210,66 @@ def api_replace(img_id: int):
         tmp.replace(dst)
         (CACHE / f"{img_id}.new.png").replace(CACHE / f"{img_id}.png")
     return jsonify({"ok": True})
+
+
+@app.post("/api/import")
+def api_import():
+    """Hromadný import: soubory (i z více složek) se podle názvu přiřadí k dlaždicím postav a nahradí je.
+
+    Pole `paths` (souběžné s `files`) nese relativní cestu včetně složek; `add_unmatched=1`
+    přidá nepřiřazené soubory jako nové obrázky."""
+    files = request.files.getlist("files")
+    paths = request.form.getlist("paths")
+    add_unmatched = request.form.get("add_unmatched") == "1"
+    cat = tile_catalog()
+    out = {"replaced": [], "unmatched": [], "duplicates": [], "rejected": [], "added": 0}
+    used: set[str] = set()
+    with _lock:
+        imgs = _images()
+        by_key = {}
+        for i in imgs:
+            m = re.match(r"(?:tile|char)-(.+)\.png$", i["name"])
+            if m and m.group(1) in cat:
+                by_key[m.group(1)] = i
+        next_id = max((i["id"] for i in imgs), default=0) + 1
+        for n, f in enumerate(files):
+            path = paths[n] if n < len(paths) and paths[n] else (f.filename or "")
+            base = Path(path.replace("\\", "/")).name
+            if Path(base).suffix.lower() not in ALLOWED:
+                continue                       # složky obsahují i jiné soubory; ticho
+            key, why = match_path(path, cat)
+            target = by_key.get(key) if key else None
+            if key and target is None:
+                why = "dlaždice této postavy v knihovně není"
+            if target is not None and key in used:
+                out["duplicates"].append({"file": path, "label": cat[key]["label"]})
+                continue
+            tmp = ORIG / f"tmp_import{Path(base).suffix.lower()}"
+            f.save(tmp)
+            try:
+                if target is not None:
+                    dst = ORIG / f"{target['id']:04d}_char-{key}.png"
+                    prepare_symbol(tmp, CACHE / f"{target['id']}.new.png")
+                    target["file"].unlink(missing_ok=True)
+                    Image.open(tmp).convert("RGBA").save(dst)   # původní uložen jako PNG (přípona = jméno)
+                    (CACHE / f"{target['id']}.new.png").replace(CACHE / f"{target['id']}.png")
+                    used.add(key)
+                    out["replaced"].append({"file": path, "label": cat[key]["label"]})
+                elif add_unmatched:
+                    dst = ORIG / f"{next_id:04d}_{secure_filename(base) or 'obrazek.png'}"
+                    tmp.replace(dst)
+                    prepare_symbol(dst, CACHE / f"{next_id}.png")
+                    next_id += 1
+                    out["added"] += 1
+                else:
+                    out["unmatched"].append({"file": path, "why": why})
+            except Exception:
+                out["rejected"].append(path)
+            finally:
+                tmp.unlink(missing_ok=True)
+        out["missing"] = [cat[m.group(1)]["label"] for i in _images()
+                          if (m := re.match(r"tile-(.+)\.png$", i["name"])) and m.group(1) in cat]
+    return jsonify(out)
 
 
 @app.delete("/api/images/<int:img_id>")

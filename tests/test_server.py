@@ -161,3 +161,28 @@ def test_tile_theme_search_terms(client):
     t = client.get("/api/tiles/themes").json
     assert sum(len(v) for v in t.values()) == 31
     assert all(x["query"] for v in t.values() for x in v)
+
+
+def test_import_by_filename_replaces_tiles(client):
+    client.post("/api/tiles", json={})
+    before = [i["id"] for i in client.get("/api/images").json["images"]]
+    files = [(io.BytesIO(make_png(1)), "x"), (io.BytesIO(make_png(2)), "x"), (io.BytesIO(make_png(3)), "x"),
+             (io.BytesIO(make_png(4)), "x"), (io.BytesIO(make_png(5)), "x"), (io.BytesIO(b"zzz"), "x")]
+    paths = ["Frozen/Elsa.png", "01_dumbledore.PNG", "Wednesday/Enid (1).png", "hans-elsa.png", "neznama.png", "poznamky.txt"]
+    data = {"files": files, "paths": paths}
+    r = client.post("/api/import", data=data, content_type="multipart/form-data").json
+    assert sorted(x["label"] for x in r["replaced"]) == ["Brumbál", "Elsa", "Enid"]
+    assert len(r["unmatched"]) == 2                      # nejednoznačné + neznámé; .txt se ignoruje
+    assert len(r["missing"]) == 31 - 3
+    assert [i["id"] for i in client.get("/api/images").json["images"]] == before   # id i pořadí zůstaly
+    # druhý import téže postavy znovu nahradí (dlaždice zůstala dohledatelná) a duplicita v jedné dávce se hlásí
+    data = {"files": [(io.BytesIO(make_png(6)), "x"), (io.BytesIO(make_png(7)), "x")], "paths": ["elsa.png", "Frozen/elsa-2.png"]}
+    r = client.post("/api/import", data=data, content_type="multipart/form-data").json
+    assert len(r["replaced"]) == 1 and len(r["duplicates"]) == 1
+
+
+def test_import_can_add_unmatched(client):
+    client.post("/api/tiles", json={"themes": ["Frozen"]})
+    data = {"files": [(io.BytesIO(make_png(1)), "x")], "paths": ["cokoli.png"], "add_unmatched": "1"}
+    r = client.post("/api/import", data=data, content_type="multipart/form-data").json
+    assert r["added"] == 1 and client.get("/api/images").json["count"] == 7
