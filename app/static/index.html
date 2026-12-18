@@ -79,6 +79,10 @@
       <div class="row"><span id="themes"></span></div>
       <details style="margin-top:6px"><summary class="muted">Hledání obrázků postav (otevře Google Obrázky, nic se nestahuje)</summary>
         <div id="searchlinks" style="font-size:13px;line-height:1.9"></div></details>
+      <details style="margin-top:6px"><summary class="muted">Prompty pro generování obrázků (např. Nano Banana / Gemini)</summary>
+        <div class="muted" style="font-size:12px;margin:6px 0">Styl se přidá ke každé postavě. Generujte všechny v jedné konverzaci, ať je styl jednotný. Pozadí musí být jednobarevné (aplikace ho odstraní).</div>
+        <textarea id="stylebox" rows="3" style="width:100%;padding:6px;border:1px solid #c9c4b6;border-radius:6px;font-size:13px">cute chibi sticker style, big head, thick clean outline, flat bright colors, centered full body, solid plain white background, no text, no shadow, no border, square 1:1</textarea>
+        <div id="promptlinks" style="font-size:13px;line-height:2"></div></details>
     </section>
     <section>
       <h2>3. Nastavení karty</h2>
@@ -263,6 +267,14 @@ api('/api/tiles/themes').then(r => r.json()).then(t => {
   const url = q => 'https://www.google.com/search?tbm=isch&tbs=ic:trans&q=' + encodeURIComponent(q + ' png transparent');
   $('searchlinks').innerHTML = Object.keys(t).map(k => `<b>${k}:</b> ` +
     t[k].map(x => `<a href="${url(x.query)}" target="_blank" rel="noopener">${x.label}</a>`).join(' · ')).join('<br>');
+  $('promptlinks').innerHTML = Object.keys(t).map(k => `<b>${k}:</b> ` +
+    t[k].map(x => `<button class="btn ghost" style="padding:2px 9px;font-size:13px" data-q="${x.query.replace(/"/g, '')}">${x.label}</button>`).join(' ')).join('<br>');
+  $('promptlinks').onclick = async e => {
+    const q = e.target.dataset.q; if (!q) return;
+    const text = `${q}, ${$('stylebox').value.trim()}`;
+    try { await navigator.clipboard.writeText(text); $('status').textContent = 'Prompt zkopírován: ' + e.target.textContent; }
+    catch(err) { $('status').textContent = 'Kopírování selhalo: ' + text; }
+  };
   $('themes').onclick = e => { const k = e.target.dataset.t; if (k) addTiles(k === '*' ? null : [k]); };
 });
 $('c55').onclick = () => { $('cards').value = 55; };
