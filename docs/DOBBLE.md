@@ -59,6 +59,19 @@ Rovina existuje, když je **n prvočíslo nebo mocnina prvočísla** (Bruck–Ry
 | 13 | 14 | 183 | |
 | 6, 10, 12 | – | – | neexistuje / neznámo → nepodporovat |
 
+**Pozor: n není počet symbolů.** n je jen „řád“, z něhož se počítají obě skutečná čísla: n+1 symbolů na kartě a n²+n+1 různých symbolů v celé hře.
+
+**Nejmenší příklad, n = 2** (7 symbolů A–G, 3 na kartě, 7 karet):
+
+```
+1: A B C     5: B E G
+2: A D E     6: C D G
+3: A F G     7: C E F
+4: B D F
+```
+
+**Odvození:** vezměme kartu s k symboly. Každá další karta s ní sdílí právě 1 symbol, takže přes každý z k symbolů vede stejný počet n dalších karet. Karet je pak 1 + k·n; aby to platilo i naopak, musí být k = n+1, tedy (n+1)·n + 1 = n²+n+1.
+
 Důležitý důsledek pro layout: **čím větší n, tím víc symbolů se musí vejít na jednu kartu** → symboly menší. Pro tisk na kartu Ø 83 mm je praktický strop n = 7 (8 symbolů), n = 8 (9 symbolů) je ještě rozumné, n ≥ 9 už jsou symboly malé.
 
 ---
@@ -80,7 +93,9 @@ Modulární aritmetika nestačí, je potřeba **konečné těleso GF(pᵏ)** (na
 Alternativa bez těles: stavba přes homogenní souřadnice – body a přímky jsou trojice (x:y:z) nad GF(n); bod leží na přímce, když `a·x + b·y + c·z = 0`. Funguje stejně pro všechny řády.
 
 ### 3.3 Co když obrázků není přesně n² + n + 1
-Pro N nahraných obrázků:
+**Jak to řeší aplikace:** uživatel nahraje libovolný počet obrázků a v tabulce si zvolí velikost balíčku (7, 13, 21, 31, 57, 73, 91, 133, 183 různých obrázků). Volitelně může počet karet zkrátit (např. na 55 jako originál), vlastnost „právě 1 společný symbol“ se tím neporuší. Z nahraných obrázků se použije prvních n²+n+1 podle pořadí nahrání, ostatní zůstanou nevyužité. Počet **různých obrázků** je tedy vždy dán zvoleným řádem.
+
+Obecný postup pro N nahraných obrázků:
 1. Vybrat **největší podporovaný řád n**, pro který `n² + n + 1 ≤ N`.
 2. Použít prvních n² + n + 1 obrázků, zbylé nevyužít (aplikace to uživateli oznámí a nabídne přiřazení).
 3. Volitelně zkrátit balíček (třeba na 55 jako originál): odebrání karet vlastnost zachovává.
