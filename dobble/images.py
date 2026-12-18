@@ -10,7 +10,11 @@ MAX_PX = 700  # ≈ 210 DPI pro symbol 85 mm; pro karty ~83 mm s 8 symboly bohat
 
 
 def prepare_symbol(src: Path, dst: Path) -> None:
-    im = Image.open(src)
+    save_symbol(process(Image.open(src)), dst)
+
+
+def process(im: Image.Image) -> Image.Image:
+    """Ořez průhlednosti → čtverec; neprůhledné obrázky do kruhu; zmenšení na MAX_PX."""
     im = ImageOps.exif_transpose(im)
     has_alpha = im.mode in ("RGBA", "LA") or (im.mode == "P" and "transparency" in im.info)
     im = im.convert("RGBA")
@@ -32,7 +36,7 @@ def prepare_symbol(src: Path, dst: Path) -> None:
         im.putalpha(mask)
     if im.width > MAX_PX:
         im = im.resize((MAX_PX, MAX_PX), Image.LANCZOS)
-    save_symbol(im, dst)
+    return im
 
 
 def content_ratio(im: Image.Image) -> float:

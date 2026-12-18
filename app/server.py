@@ -11,6 +11,8 @@ from flask import Flask, jsonify, request, send_file, send_from_directory
 from werkzeug.utils import secure_filename
 
 from dobble.docx_export import render_docx
+from dobble.emoji import codepoints, save_emoji, split_emoji
+from dobble.presets import PRESETS
 from dobble.engine import SUPPORTED_ORDERS, candidates, full_size, make_deck, plan_options, verify
 from dobble.images import prepare_symbol, symbol_ratio
 from dobble.layout import Settings, layout_deck, placements_to_json, with_draw_sizes
@@ -111,6 +113,40 @@ def api_upload():
             next_id += 1
             saved += 1
     return jsonify({"saved": saved, "rejected": rejected})
+
+
+@app.get("/api/emoji/presets")
+def api_emoji_presets():
+    return jsonify(PRESETS)
+
+
+@app.post("/api/emoji")
+def api_emoji():
+    """Přidá emoji z textu do knihovny (každé emoji = jeden symbol, bez duplicit)."""
+    text = (request.get_json(force=True) or {}).get("text", "")
+    glyphs = split_emoji(text)
+    if not glyphs:
+        return jsonify({"error": "Nenalezeno žádné emoji. Vložte emoji (např. 🐶🐱🍎)."}), 400
+    saved, skipped, failed = 0, 0, []
+    with _lock:
+        have = {i["name"] for i in _images()}
+        next_id = max((i["id"] for i in _images()), default=0) + 1
+        for g in glyphs:
+            name = f"emoji-{codepoints(g)}.png"
+            if name in have:
+                skipped += 1
+                continue
+            dst = ORIG / f"{next_id:04d}_{name}"
+            try:
+                save_emoji(g, dst)
+                prepare_symbol(dst, CACHE / f"{next_id}.png")
+            except Exception:
+                dst.unlink(missing_ok=True)
+                failed.append(g)
+                continue
+            next_id += 1
+            saved += 1
+    return jsonify({"saved": saved, "skipped": skipped, "failed": failed})
 
 
 @app.delete("/api/images/<int:img_id>")

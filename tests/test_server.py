@@ -119,3 +119,15 @@ def test_sample_deck_and_pdf_without_uploads(client):
     assert client.get(j["cards"][0]["symbols"][0]["image"]).status_code == 200
     r = client.post("/api/pdf", json={"sample": True, "order": 7, "images": 57, "cards": 55})
     assert r.status_code == 200 and r.data[:4] == b"%PDF"
+
+
+def test_emoji_import_and_deck(client):
+    from dobble.presets import PRESETS
+    r = client.post("/api/emoji", json={"text": PRESETS["Zvířátka"]}).json
+    assert r["saved"] == 57 and r["failed"] == []
+    again = client.post("/api/emoji", json={"text": "🐶🐱 x"}).json
+    assert again["saved"] == 0 and again["skipped"] == 2
+    assert client.get("/api/images").json["count"] == 57
+    j = client.post("/api/deck", json={"order": 7, "settings": {"seed": 1}, "limit": 2}).json
+    assert j["cards_total"] == 57 and j["distinct_images"] == 57
+    assert client.post("/api/emoji", json={"text": "abc"}).status_code == 400

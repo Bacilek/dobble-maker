@@ -70,6 +70,10 @@
       <div class="row" style="margin-top:10px"><span id="count" class="muted">Nahráno: 0</span>
         <button class="btn ghost" id="clear">Smazat vše</button></div>
       <div id="thumbs"></div>
+      <h2 style="margin-top:14px">…nebo emoji</h2>
+      <div class="muted" style="font-size:13px">Vložte emoji (Win + . ) a každé se samo vykreslí, ořízne a uloží. Nebo zvolte hotovou sadu po 57 kusech.</div>
+      <textarea id="emojitext" rows="2" style="width:100%;margin-top:6px;padding:6px;border:1px solid #c9c4b6;border-radius:6px;font-size:20px" placeholder="🐶🐱🍎🚀…"></textarea>
+      <div class="row"><button class="btn" id="emojiadd">Přidat emoji</button><span id="presets"></span></div>
     </section>
     <section>
       <h2>3. Nastavení karty</h2>
@@ -208,6 +212,19 @@ $('drop').addEventListener('drop', e => upload(e.dataTransfer.files));
 $('thumbs').onclick = async e => { const id = e.target.dataset.id; if (id) { await api('/api/images/' + id, {method:'DELETE'}); $('m').value=''; refresh(); } };
 $('clear').onclick = async () => { if (confirm('Smazat všechny nahrané obrázky?')) { await api('/api/images', {method:'DELETE'}); $('m').value=''; refresh(); } };
 $('reseed').onclick = () => { $('seed').value = Math.floor(Math.random()*1e6); };
+async function addEmoji(text) {
+  $('status').textContent = 'Vykresluji emoji…';
+  try {
+    const r = await (await post('/api/emoji', {text})).json();
+    $('status').textContent = `Přidáno ${r.saved}` + (r.skipped ? `, už v knihovně ${r.skipped}` : '') + (r.failed.length ? `, nevykresleno ${r.failed.join(' ')}` : '');
+  } catch(e) { $('status').textContent = e.message; }
+  $('m').value = ''; refresh();
+}
+$('emojiadd').onclick = () => { addEmoji($('emojitext').value); $('emojitext').value = ''; };
+api('/api/emoji/presets').then(r => r.json()).then(p => {
+  $('presets').innerHTML = Object.keys(p).map(k => `<button class="btn ghost" data-k="${k}">${k}</button>`).join(' ');
+  $('presets').onclick = e => { const k = e.target.dataset.k; if (k) addEmoji(p[k]); };
+});
 $('c55').onclick = () => { $('cards').value = 55; };
 $('m').onchange = () => { $('cards').value = ''; loadPlan(); };
 
